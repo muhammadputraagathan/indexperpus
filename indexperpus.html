@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>BookLook — Novel Reader (Wattpad style)</title>
+<style>
+  :root{
+    --bg:#f4f6fb; --card:#ffffff; --text:#1f2937; --muted:#6b7280; --accent:#2b6cb0;
+  }
+  [data-theme="dark"]{
+    --bg:#0b1220; --card:#0f1724; --text:#e6eef8; --muted:#9fb0d6; --accent:#6ea8ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter, "Segoe UI", Roboto, Arial; background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased}
+  header{background:var(--accent); color:#fff; padding:18px 16px; display:flex; gap:12px; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:40}
+  header .logo{display:flex;gap:10px;align-items:center;font-weight:700;font-size:1.15rem}
+  .container{max-width:1080px;margin:22px auto;padding:0 16px}
+  .toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap}
+  .left{display:flex;gap:12px;align-items:center}
+  input.search{padding:10px 12px;border-radius:10px;border:1px solid #d1d5db; width:420px}
+  button.btn{background:linear-gradient(135deg,#4f46e5,#06b6d4);color:white;border:none;padding:10px 14px;border-radius:10px;cursor:pointer}
+  button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.15);color:white;padding:8px 10px;border-radius:8px;cursor:pointer}
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:18px}
+  .card{background:var(--card);border-radius:12px;overflow:hidden;box-shadow:0 8px 24px rgba(11,20,35,0.06);cursor:pointer;display:flex;flex-direction:column;transition:transform .18s}
+  .card:hover{transform:translateY(-6px)}
+  .cover{height:260px;background:#eee;background-size:cover;background-position:center}
+  .meta{padding:12px}
+  .title{font-weight:700;color:var(--accent);margin-bottom:6px}
+  .author{color:var(--muted);font-size:0.95rem;margin-bottom:8px}
+  .syn{color:var(--muted);font-size:0.9rem;height:46px;overflow:hidden}
+
+  /* reader */
+  .reader{display:none;padding:20px 0}
+  .reader.open{display:block}
+  .reader-panel{background:var(--card);border-radius:10px;padding:22px;box-shadow:0 10px 30px rgba(11,20,35,0.08);max-width:900px;margin:0 auto}
+  .reader-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+  .reader-head h1{margin:0;font-size:1.35rem}
+  .reader-meta{color:var(--muted);font-size:0.95rem;margin-bottom:12px}
+  .reader-body{max-height:65vh;overflow:auto;padding-right:6px;line-height:1.7}
+  .reader-body p{margin:0 0 1rem}
+  .reader-actions{display:flex;gap:10px;align-items:center;margin-top:10px;justify-content:flex-end}
+  .small{font-size:0.9rem;padding:8px 10px;border-radius:8px;border:1px solid #ddd;background:transparent;cursor:pointer}
+
+  /* upload modal simple */
+  .modal{display:none;position:fixed;inset:0;background:rgba(2,6,23,0.6);z-index:80;align-items:center;justify-content:center;padding:18px}
+  .modal.open{display:flex}
+  .modal-card{background:var(--card);padding:18px;border-radius:10px;width:100%;max-width:720px;box-shadow:0 16px 40px rgba(2,6,23,0.4)}
+  label{display:block;margin-top:8px;color:var(--muted);font-size:0.95rem}
+  input[type="text"],textarea,input[type="file"]{width:100%;padding:10px;border-radius:8px;border:1px solid #d1d5db;margin-top:6px;background:transparent;color:var(--text)}
+  textarea{min-height:160px;resize:vertical}
+  .row{display:flex;gap:10px}
+  @media (max-width:720px){ .left input.search{width:220px} .row{flex-direction:column} .reader-body{max-height:56vh} }
+  footer{padding:20px;text-align:center;color:var(--muted);font-size:0.9rem;margin-top:26px}
+
+  /* favorites badge */
+  .fav-btn{background:transparent;border:1px solid var(--accent);color:var(--accent);padding:8px;border-radius:8px;cursor:pointer}
+</style>
+</head>
+<body>
+  <header>
+    <div class="logo">📚 BookLook <span style="font-weight:500;color:rgba(255,255,255,0.9);font-size:0.9rem;margin-left:8px">— Novel Reader</span></div>
+
+    <div style="display:flex;gap:10px;align-items:center">
+      <button id="openUpload" class="ghost" title="Unggah karya">➕ Unggah</button>
+      <button id="toggleTheme" class="ghost" title="Mode malam">🌙</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="toolbar">
+      <div class="left">
+        <input id="q" class="search" placeholder="Cari judul atau penulis..." />
+        <select id="filter" style="padding:10px;border-radius:8px;border:1px solid #d1d5db">
+          <option value="all">Semua</option>
+          <option value="fav">Favorit</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <label style="color:var(--muted)">Ukuran teks:</label>
+        <input id="fontRange" type="range" min="14" max="22" value="16" />
+      </div>
+    </section>
+
+    <!-- grid -->
+    <section id="homeGrid" class="grid"></section>
+
+    <!-- reader -->
+    <section id="reader" class="reader" aria-hidden="true">
+      <div class="reader-panel" role="article">
+        <div class="reader-head">
+          <div>
+            <h1 id="rTitle">Judul</h1>
+            <div id="rAuthor" class="reader-meta">Penulis</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <button id="favToggle" class="fav-btn">♡ Favorit</button>
+            <button id="closeReader" class="small">Kembali</button>
+          </div>
+        </div>
+
+        <div id="rSynopsis" style="font-style:italic;color:var(--muted);margin-bottom:12px"></div>
+        <hr style="border:none;border-top:1px solid #eee;margin:12px 0">
+        <div id="rBody" class="reader-body" tabindex="0"></div>
+
+        <div class="reader-actions">
+          <div id="readerInfo" style="color:var(--muted);margin-right:auto">Mode: Teks</div>
+          <button id="decrease" class="small">A-</button>
+          <button id="increase" class="small">A+</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- upload modal -->
+  <div id="modal" class="modal" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <h3>Unggah Karya / Tambah Buku</h3>
+      <label>Judul</label><input id="uTitle" type="text" placeholder="Judul buku">
+      <label>Penulis</label><input id="uAuthor" type="text" placeholder="Penulis">
+      <label>Sinopsis (ringkas)</label><textarea id="uSynopsis" placeholder="Sinopsis singkat"></textarea>
+      <label>Isi cerita (teks panjang)</label><textarea id="uStory" placeholder="Tulis/Tempel isi novel di sini"></textarea>
+      <div class="row">
+        <div style="flex:1">
+          <label>Cover (gambar)</label>
+          <input id="uCover" type="file" accept="image/*">
+        </div>
+        <div style="width:160px;align-self:center">
+          <button id="saveBook" class="btn" style="width:100%">Simpan</button>
+        </div>
+      </div>
+      <div style="text-align:right;margin-top:8px">
+        <button id="closeModal" class="small" style="background:#eee">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>© BookLook — Local Demo • Data tersimpan di browser (localStorage)</footer>
+
+<script>
+/* ----------------------- utils & storage ----------------------- */
+const LS_KEY = 'booklook_books_v1';
+const LS_FAV = 'booklook_favs_v1';
+const LS_THEME = 'booklook_theme_v1';
+const LS_FONT = 'booklook_font_v1';
+
+function loadBooks() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch(e){ return null; }
+}
+function saveBooks(list){ localStorage.setItem(LS_KEY, JSON.stringify(list)); }
+
+function loadFavs(){ try{ return JSON.parse(localStorage.getItem(LS_FAV) || '[]'); }catch(e){return []}}
+function saveFavs(arr){ localStorage.setItem(LS_FAV, JSON.stringify(arr)); }
+
+/* ----------------------- sample initial data ----------------------- */
+const sample = [
+  {
+    id:'laskar-pelangi', title:'Laskar Pelangi', author:'Andrea Hirata',
+    cover:'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=900&q=80',
+    synopsis:'Kisah inspiratif tentang anak-anak di Belitung yang berjuang mendapatkan pendidikan.',
+    story:
+`Laskar Pelangi menceritakan kehidupan guru dan murid di sebuah sekolah kecil di Belitung. 
+Mereka tidak punya banyak fasilitas. Namun harapan, persahabatan, dan semangat untuk belajar membuat mereka bertahan. 
+Ikal, Lintang, Mahar, Sahara, dan teman-teman lain menghadapi masalah keluarga, kemiskinan, dan rintangan lain. 
+Dengan cara mengajar yang unik dan semangat juang guru yang luar biasa, murid-murid itu belajar arti mimpi.
+(---)
+Bab demi bab mengisahkan bagaimana setiap tokoh tumbuh — dari anak yang pemalu menjadi pemberani, dari yang putus asa menjadi penuh harap. 
+Tema persahabatan, pendidikan, dan keberanian menjadi benang merah novel ini.`
+  },
+  {
+    id:'bumi-manusia', title:'Bumi Manusia', author:'Pramoedya Ananta Toer',
+    cover:'https://images.unsplash.com/photo-1512820790803-83ca734da794?w=900&q=80',
+    synopsis:'Novel sejarah tentang Minke dan kehidupan di zaman kolonial Belanda.',
+    story:
+`Bumi Manusia mengikuti perjalanan Minke, seorang pribumi berpendidikan barat, yang hidup di tengah dinamika sosial kolonial. 
+Ia menyaksikan ketidakadilan, penindasan, dan hubungan masyarakat yang kompleks. 
+Cinta Minke kepada Annelies membawa konflik antara budaya, hukum, dan cinta pribadi.
+(---)
+Novel ini menggali identitas dan kebangkitan kesadaran nasional pada masa-masa sulit, lewat sudut pandang tokoh yang penuh kritik sosial.`
+  },
+  {
+    id:'negeri-5-menara', title:'Negeri 5 Menara', author:'Ahmad Fuadi',
+    cover:'https://images.unsplash.com/photo-1529070538774-1843cb3265df?w=900&q=80',
+    synopsis:'Kisah santri yang menggapai mimpi dengan moto "Man Jadda Wajada".',
+    story:
+`Negeri 5 Menara adalah perjalanan enam santri di sebuah pesantren yang sederhana. Mereka datang dari latar belakang berbeda tapi punya tekad yang sama: meraih mimpi besar. 
+Setiap karakter membawa cerita—rindu kampung halaman, perjuangan menuntut ilmu, juga persahabatan yang mengikat erat hati.
+(---)
+Kisah memotivasi pembaca untuk percaya bahwa kerja keras, doa, dan persahabatan bisa membawa hasil bahkan dari kondisi yang sulit.`
+  }
+];
+
+/* ----------------------- state ----------------------- */
+let books = loadBooks() || sample.slice();
+saveBooks(books);
+let favs = loadFavs();
+let current = null; // current book id in reader
+
+/* ----------------------- DOM refs ----------------------- */
+const gridEl = document.getElementById('homeGrid');
+const qEl = document.getElementById('q');
+const filterEl = document.getElementById('filter');
+const readerEl = document.getElementById('reader');
+const rTitle = document.getElementById('rTitle');
+const rAuthor = document.getElementById('rAuthor');
+const rSynopsis = document.getElementById('rSynopsis');
+const rBody = document.getElementById('rBody');
+const favToggle = document.getElementById('favToggle');
+const closeReader = document.getElementById('closeReader');
+const fontRange = document.getElementById('fontRange');
+
+const modal = document.getElementById('modal');
+const openUpload = document.getElementById('openUpload');
+const closeModal = document.getElementById('closeModal');
+const saveBookBtn = document.getElementById('saveBook');
+const uTitle = document.getElementById('uTitle');
+const uAuthor = document.getElementById('uAuthor');
+const uSynopsis = document.getElementById('uSynopsis');
+const uStory = document.getElementById('uStory');
+const uCover = document.getElementById('uCover');
+const toggleTheme = document.getElementById('toggleTheme');
+
+/* ----------------------- theme & font persistence ----------------------- */
+const savedTheme = localStorage.getItem(LS_THEME);
+if(savedTheme==='dark') document.documentElement.setAttribute('data-theme','dark');
+const savedFont = localStorage.getItem(LS_FONT) || '16';
+fontRange.value = savedFont;
+rBody.style.fontSize = savedFont + 'px';
+qEl.addEventListener('input', refreshGrid);
+filterEl.addEventListener('change', refreshGrid);
+
+/* ----------------------- render grid ----------------------- */
+function bookCardHTML(b){
+  const isFav = favs.includes(b.id);
+  return `
+    <div class="card" data-id="${b.id}">
+      <div class="cover" style="background-image:url('${escapeHtml(b.cover || 'https://via.placeholder.com/600x900?text=No+Cover')}')"></div>
+      <div class="meta">
+        <div class="title">${escapeHtml(b.title)}</div>
+        <div class="author">${escapeHtml(b.author || 'Anonim')}</div>
+        <div class="syn">${escapeHtml(b.synopsis || '')}</div>
+        <div style="display:flex;gap:8px; margin-top:8px; justify-content:space-between; align-items:center">
+          <button class="fav-inline" data-id="${b.id}">${isFav? '★ Favorit':'☆ Simpan'}</button>
+          <button class="open-inline" data-id="${b.id}" style="background:var(--accent);color:#fff;border:none;padding:8px;border-radius:8px;cursor:pointer">Baca</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function refreshGrid(){
+  const q = (qEl.value||'').trim().toLowerCase();
+  const filter = filterEl.value;
+  let list = books.slice().reverse(); // newest first
+  if(filter==='fav') list = list.filter(b => favs.includes(b.id));
+  if(q) list = list.filter(b => (b.title+' '+(b.author||'')).toLowerCase().includes(q));
+  gridEl.innerHTML = list.map(bookCardHTML).join('') || '<div style="grid-column:1/-1;text-align:center;color:var(--muted)">Tidak ada buku</div>';
+  // attach handlers
+  document.querySelectorAll('.open-inline').forEach(btn => btn.onclick = ()=> openReader(btn.dataset.id));
+  document.querySelectorAll('.fav-inline').forEach(btn => btn.onclick = ()=> toggleFav(btn.dataset.id));
+}
+refreshGrid();
+
+/* ----------------------- reader functions ----------------------- */
+function openReader(id){
+  const b = books.find(x=>x.id===id);
+  if(!b) return;
+  current = id;
+  rTitle.textContent = b.title;
+  rAuthor.textContent = 'Penulis: ' + (b.author||'Anonim');
+  rSynopsis.textContent = b.synopsis || '';
+  // split story into paragraphs and place them
+  rBody.innerHTML = '';
+  // make long story readable: keep paragraphs separated
+  (b.story || '').split(/\n{1,}/).forEach(p=>{
+    const pEl = document.createElement('p');
+    pEl.textContent = p.trim();
+    rBody.appendChild(pEl);
+  });
+  // update fav button
+  favToggle.textContent = favs.includes(id) ? '★ Favorit' : '♡ Favorit';
+  // show reader
+  readerEl.classList.add('open');
+  readerEl.setAttribute('aria-hidden','false');
+  // scroll top
+  rBody.scrollTop = 0;
+}
+closeReader.onclick = ()=> {
+  readerEl.classList.remove('open');
+  readerEl.setAttribute('aria-hidden','true');
+  current = null;
+}
+
+/* favorites */
+function toggleFav(id){
+  if(!id) id = current;
+  if(!id) return;
+  if(favs.includes(id)){
+    favs = favs.filter(x=>x!==id);
+  } else {
+    favs.push(id);
+  }
+  saveFavs(favs);
+  refreshGrid();
+  if(current) favToggle.textContent = favs.includes(current) ? '★ Favorit' : '♡ Favorit';
+}
+
+/* shortcut fav toggle */
+favToggle.onclick = ()=> toggleFav();
+
+/* font controls */
+document.getElementById('increase').onclick = ()=> adjustFont(1); // in case old button exists
+document.getElementById('decrease').onclick = ()=> adjustFont(-1);
+function adjustFont(delta){
+  const cur = parseInt(rBody.style.fontSize || (fontRange.value+'px'));
+  const next = Math.min(28, Math.max(12, cur + delta));
+  rBody.style.fontSize = next + 'px';
+  fontRange.value = next;
+  localStorage.setItem(LS_FONT, next);
+}
+fontRange.addEventListener('input', e=>{
+  rBody.style.fontSize = e.target.value + 'px';
+  localStorage.setItem(LS_FONT, e.target.value);
+});
+
+/* ----------------------- upload modal ----------------------- */
+openUpload.onclick = ()=> modal.classList.add('open');
+closeModal.onclick = ()=> modal.classList.remove('open');
+
+function genId(title){
+  const base = (title||'book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'');
+  let id = base; let i=1;
+  while(books.some(b=>b.id===id)){ id = base+'-'+(i++); }
+  return id;
+}
+
+saveBookBtn.onclick = ()=>{
+  const title = (uTitle.value||'').trim();
+  const author = (uAuthor.value||'').trim();
+  const synopsis = (uSynopsis.value||'').trim();
+  const story = (uStory.value||'').trim();
+  const file = uCover.files[0];
+
+  if(!title || !story){ alert('Harap isi setidaknya judul dan isi cerita.'); return; }
+
+  if(file){
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      const coverData = ev.target.result; // base64
+      addBookToList(title, author, synopsis, story, coverData);
+      modal.classList.remove('open');
+      resetUploadForm();
+    };
+    reader.readAsDataURL(file);
+  } else {
+    addBookToList(title, author, synopsis, story, '');
+    modal.classList.remove('open');
+    resetUploadForm();
+  }
+};
+
+function addBookToList(title, author, synopsis, story, cover){
+  const id = genId(title);
+  const obj = { id, title, author, synopsis, story, cover: cover || 'https://via.placeholder.com/600x900?text=Cover' };
+  books.push(obj);
+  saveBooks(books);
+  refreshGrid();
+  // open reader immediately
+  openReader(id);
+}
+
+function resetUploadForm(){
+  uTitle.value=''; uAuthor.value=''; uSynopsis.value=''; uStory.value=''; uCover.value='';
+}
+
+/* ----------------------- favorites & theme persistence ----------------------- */
+toggleTheme.onclick = ()=>{
+  const cur = document.documentElement.getAttribute('data-theme');
+  if(cur === 'dark'){ document.documentElement.removeAttribute('data-theme'); localStorage.setItem(LS_THEME,'light'); }
+  else { document.documentElement.setAttribute('data-theme','dark'); localStorage.setItem(LS_THEME,'dark'); }
+};
+// set initial theme button state
+if(localStorage.getItem(LS_THEME) === 'dark') document.documentElement.setAttribute('data-theme','dark');
+
+/* ----------------------- helper ----------------------- */
+function escapeHtml(s){ if(!s) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+/* keyboard shortcuts: Esc to close reader or modal */
+document.addEventListener('keydown', (e)=>{
+  if(e.key==='Escape'){
+    if(modal.classList.contains('open')) modal.classList.remove('open');
+    else if(readerEl.classList.contains('open')) closeReader.click();
+  }
+});
+
+/* onload restore favs */
+(function init(){
+  favs = loadFavs();
+  refreshGrid();
+  // apply saved font
+  const saved = localStorage.getItem(LS_FONT);
+  if(saved){ rBody.style.fontSize = saved + 'px'; fontRange.value = saved; }
+})();
+
+</script>
+</body>
+</html>
